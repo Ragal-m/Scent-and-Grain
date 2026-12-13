@@ -1,0 +1,37 @@
+{% macro token(action) -%}<input type="hidden" name="csrf" value="{{ session.csrf }}">
+<input type="hidden" name="action" value="{{ action }}">{%- endmacro %}
+{% macro field(label,name,value='',type='text',required=true) %}{% set limits={'full_name':120,'email':254,'sku':60,'code':40,'recipient':120,'phone':30,'address_line':255,'city':100,'postal_code':20,'old_password':72,'new_password':72,'confirm_password':72,'password':72} %}{% set lengths={'name':80 if page=='categories' else 150 if page=='suppliers' else 160} %}<label>{{ label }}<input type="{{ type }}" name="{{ name }}" value="{{ value }}" {% if required %}required{% endif %}{% if name in limits %} maxlength="{{ limits[name] }}"{% elif name=='name' %} maxlength="{{ lengths.name }}"{% endif %}{% if name=='phone' %} pattern="01[0-9]{9}" inputmode="numeric" title="Enter 11 digits starting with 01"{% elif name=='full_name' %} pattern="(?=.*\p{L})[^\p{N}]+" title="Use a name without numbers"{% elif name=='name' %} pattern=".*\p{L}.*" title="Include at least one letter"{% elif name=='code' %} pattern="(?=.*[A-Za-z])[A-Za-z0-9]+" title="Use letters and optional digits"{% endif %}{% if type=='number' %} min="{{ '0.01' if name in ['percent','price'] else 0 if name in ['stock','level'] else 1 }}" max="{{ '9999999999.99' if name=='price' else '100' if name=='percent' else '4294967295' }}" step="{{ '.01' if name in ['price','percent'] else '1' }}"{% endif %}>
+</label>{% endmacro %}
+{% macro table(records) %}{% if records %}<div class="scroll">
+<table>
+<thead>
+<tr>{% for k in records[0] %}<th>{{ k|replace('_',' ')|title }}</th>{% endfor %}</tr>
+</thead>
+<tbody>{% for r in records %}<tr>{% for v in r.values() %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+</div>{% else %}<p class="empty">No records to show.</p>{% endif %}{% endmacro %}
+
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page|capitalize }} | Scent &amp; Grain</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+</head>
+<body>
+<header class="mast">
+<a href="?p=shop" class="brand">Scent <em>&amp; Grain</em>
+</a>
+<nav>
+{% set role=session.get('role') %}{% set links=['shop']+(['inventory','fulfillment','deliveries','promos','reports'] if role in ('admin','manager') else ['cart','orders','account'] if role=='customer' else ['login']) %}
+{% if role in ('admin','manager') %}{% set links=links+['categories','suppliers'] %}{% endif %}{% if role=='admin' %}{% set links=links+['staff'] %}{% endif %}{% for k in links %}<a href="?p={{ k }}" {% if k==page %}aria-current="page"{% endif %}>{{ 'Sign in' if k=='login' else 'Orders' if k=='fulfillment' else k|capitalize }}</a>{% endfor %}
+{% if role in ('admin','manager') %}<small>{{ 'Manager' if role=='manager' else session.display_name }}</small>{% endif %}{% if role %}<form method="post">{{ token('logout') }}<button>Sign out</button>
+</form>{% endif %}</nav>
+</header>
+<main>{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}{% for msg in get_flashed_messages() %}<p class="notice" role="status">{{ msg }}</p>{% endfor %}{% block content %}{% endblock %}</main>
+<footer>Scent &amp; Grain <span>Perfume &amp; leather goods</span>
+</footer>
+</body>
+</html>

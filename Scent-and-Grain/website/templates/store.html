@@ -1,0 +1,362 @@
+{% extends "base.html" %}{% block content %}
+{% if page=='shop' %}
+<div class="shop-tools">
+<nav class="departments" aria-label="Shop categories">
+<a href="{{ url_for('index',p='shop') }}" {% if not cat and not audience and not q and sort=='all' and view=='all' %}aria-current="page"{% endif %}>All</a>
+{% for key, department in departments.items() %}
+<details class="perfume-menu" name="departments">
+<summary {% if (key and cat==key) or (not key and (cat in perfume_ids or (not cat and audience))) %}class="selected"{% endif %}>{{ department }}</summary>
+<div class="perfume-panel">
+<div class="perfume-columns">
+{% for label, products in menus[key].items() if products %}
+<div>
+<a class="group-title" href="{{ url_for('index',p='shop',category=key,audience=label,sort=sort) if key else url_for('index',p='shop',perfumes=label,sort=sort) }}">{{ label }}</a>
+{% for product in products %}
+<a href="{{ url_for('index',p='shop',q=product.product_name,sort=sort) }}">{{ product.product_name }}</a>
+{% endfor %}
+</div>
+{% endfor %}
+</div>
+<a class="all-perfumes" href="{{ url_for('index',p='shop',category=key,sort=sort) if key else url_for('index',p='shop',perfumes='all',sort=sort) }}">Shop all {{ department|lower }} <span aria-hidden="true">→</span></a>
+</div>
+</details>
+{% endfor %}
+{% for c in categories if c.category_id not in perfume_ids and c.category_id not in departments %}
+<a href="{{ url_for('index',p='shop',category=c.category_id,sort=sort,q=q) }}" {% if cat==c.category_id %}aria-current="page"{% endif %}>{{ c.category_name }}</a>
+{% endfor %}
+</nav>
+<form class="catalog-search" id="shop-filter" method="get">
+<input type="hidden" name="p" value="shop">
+
+{% if cat %}<input type="hidden" name="category" value="{{ cat }}">{% endif %}
+{% if audience %}<input type="hidden" name="{{ 'audience' if cat else 'perfumes' }}" value="{{ audience }}">{% endif %}
+<input type="search" aria-label="Search products" name="q" value="{{ q }}" placeholder="Search products">
+<button aria-label="Search" type="submit" name="search" value="1"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg></button>
+</form>
+</div>
+<header class="collection-heading">
+<div><h1>{{ collection_title }}</h1>
+<small>{{ items|length }} {{ 'product' if items|length==1 else 'products' }}</small>
+{% if q %}<a class="clear-query" href="{{ url_for('index',p='shop',category=cat,perfumes=audience if not cat else none,audience=audience if cat else none,sort=sort,view=view) }}">Clear search ×</a>{% endif %}
+</div>
+<div class="shop-options">
+<label>Show
+<select form="shop-filter" name="view" onchange="this.form.requestSubmit()">
+{% for key,label in [('all','All products'),('in','In stock'),('out','Sold out')] %}<option value="{{ key }}" {% if view==key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select></label>
+<label>Sort by
+<select form="shop-filter" name="sort" onchange="this.form.requestSubmit()">
+{% for value, text in sorts.items() %}<option value="{{ value }}" {% if value==sort %}selected{% endif %}>{{ text }}</option>{% endfor %}
+</select></label></div>
+</header>
+<script>
+for (const menu of document.querySelectorAll('.perfume-menu')) {
+  const trigger = menu.querySelector('summary');
+  let hoverOpened = false;
+  menu.addEventListener('pointerenter', event => {
+    if (event.pointerType === 'mouse' && !menu.open) {
+      menu.open = true;
+      hoverOpened = true;
+    }
+  });
+  trigger.addEventListener('click', event => {
+    if (hoverOpened && event.detail) event.preventDefault();
+    hoverOpened = false;
+  });
+  menu.addEventListener('pointerleave', event => {
+    if (event.pointerType === 'mouse' && hoverOpened) menu.open = false;
+    hoverOpened = false;
+  });
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target)) menu.open = false;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      trigger.focus();
+    }
+  });
+  menu.addEventListener('focusout', event => {
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
+  });
+}
+</script>
+<section class="grid">{% for p in items %}{% set category=p.category_name|lower %}<article class="piece">
+{% set product_info=catalog_photos.get(p.sku) %}
+{% if product_info %}
+<div class="catalog-photo">
+<img src="{{ url_for('static',filename='products/'+product_info.file) }}" alt="{{ p.product_name }}" loading="lazy">
+</div>
+{% else %}<div class="still {{ 'rose' if 'women' in category else 'amber' if 'perfume' in category else 'tan' if 'card' in category else 'ink' }}" aria-hidden="true">
+<div class="object {{ 'bottle' if 'perfume' in category else 'holder' if 'card' in category else 'wallet' }}">
+<i>
+</i>
+<span>SG</span>
+</div>
+</div>
+{% endif %}<div class="details">
+<small>{% if p.category_id in perfume_ids %}{{ {'Men': "Men's", 'Women': "Women's", 'Unisex': 'Unisex'}[p.audience] }} Perfumes{% else %}{{ p.category_name }}{% endif %}</small>
+<h2>{{ p.product_name }}</h2>
+{% if sort=='best' %}<small>{{ p.units_sold }} sold</small>{% endif %}
+<div class="split">
+<strong>{{ p.current_price|money }}</strong>
+<small>{{ 'In stock' if p.stock_quantity else 'Sold out' }}</small>
+</div>
+{% if p.stock_quantity and session.role=='customer' %}<form method="post">{{ token('add') }}<input type="hidden" name="product_id" value="{{ p.product_id }}">
+<input type="hidden" name="quantity" value="1">
+<button>Add to cart</button>
+</form>{% elif p.stock_quantity and not session.role %}<a href="?p=login" class="buy">Sign in to buy</a>{% endif %}</div>
+</article>{% else %}<div class="empty shop-empty">
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6"/></svg>
+{% if sort=='best' %}No products matching these filters have sold yet. <a href="{{ url_for('index',p='shop',category=cat,perfumes=audience if not cat else none,audience=audience if cat else none,q=q,view=view) }}">Show all matches</a>{% elif view != 'all' %}No products match this availability. <a href="{{ url_for('index',p='shop',category=cat,perfumes=audience if not cat else none,audience=audience if cat else none,q=q,sort=sort) }}">Show all matches</a>{% else %}
+<h2>No matching products.</h2>
+<p>{% if q %}Try another product name or leave the search box empty to see everything.{% else %}Try a different category or clear your filters.{% endif %}</p>
+<a class="browse-all" href="{{ url_for('index',p='shop') }}">View all products</a>
+{% endif %}
+</div>{% endfor %}</section>
+{% elif page in ['signup','login','account'] %}
+<section class="panel narrow">
+<h1>{{ {'login':'Sign in','signup':'Create an account','account':'Your account'}[page] }}</h1>
+<form method="post">{{ token('profile' if page=='account' else page) }}
+{% if page=='login' %}<label>Account type<select name="role">
+<option value="customer">Customer</option>
+<option value="manager">Store Manager</option>
+<option value="admin" {% if request.args.get('next')=='fulfillment' %}selected{% endif %}>Admin</option>
+</select>
+</label>{% else %}{{ field('Full name','full_name',u.full_name if u else '') }}{% endif %}
+{{ field('Email','email',u.email if u else '','email') }}{% if page!='account' %}{{ field('Password','password','','password') }}{% endif %}
+<button>{{ {'login':'Sign in','signup':'Create account','account':'Save changes'}[page] }}</button>
+</form>
+{% if page=='account' %}<hr>
+<h2>Change password</h2>
+<form method="post">{{ token('password') }}{{ field('Current password','old_password','','password') }}{{ field('New password','new_password','','password') }}{{ field('Confirm new password','confirm_password','','password') }}<button>Change password</button>
+</form>{% endif %}
+{% if page=='login' %}<p>
+<a href="?p=signup">Create a customer account</a>
+</p>{% elif page=='signup' %}<p>
+<a href="?p=login">Already registered? Sign in</a>
+</p>{% endif %}</section>
+{% elif page=='payment' %}
+<section class="panel bank-card">
+<div class="split"><h1>Card details</h1><strong>{{ amount|money }}</strong></div>
+<div class="networks"><b>VISA</b><span>Mastercard</span></div>
+<p class="pay-note">Enter your full name, card number, expiry date and CVV below. Paymob processes your payment.</p>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/paymob-pixel@1.2.10/styles.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/paymob-pixel@1.2.10/main.css">
+<div id="paymob-elements"></div>
+<p class="pay-note">If the form doesn’t load, <a href="{{ hosted }}">open this payment on Paymob</a>.</p>
+<script type="module" src="https://cdn.jsdelivr.net/npm/paymob-pixel@1.2.10/main.js"></script>
+<script type="module">
+new Pixel({
+  publicKey: {{ public_key|tojson }},
+  clientSecret: {{ client_secret|tojson }},
+  paymentMethods: ['card'], elementId: 'paymob-elements',
+  disablePay: false, showSaveCard: false, forceSaveCard: false,
+  customStyle: {
+    Color_Primary: '#542b39', Color_Border_Payment_Button: '#542b39', Radius_Border: '6',
+    Placeholder_Text: {holderName:'Full name on card', cardNumber:'Card number', expiryDate:'MM/YY', securityCode:'CVV'}
+  },
+  afterPaymentComplete: () => location.replace({{ url_for('payment_return',ref=ref)|tojson }})
+});
+</script>
+</section>
+{% elif page=='waiting' %}
+<section class="panel"><h1>Confirming payment</h1><p>We are waiting for your bank. Please don’t pay again.</p>
+<a href="{{ url_for('payment_return',ref=ref) }}">Check payment status</a></section>
+{% elif page in ['cart','checkout'] %}
+{% set review = page=='checkout' %}
+{% set q = session.quote if review else draft %}
+{% if not items %}<h1>Your cart</h1><p class="empty">Your cart is empty. <a href="?p=shop">Browse the collection</a></p>
+{% else %}
+<div class="checkout-shell">
+<a class="back-shop" href="?p={{ 'cart' if review else 'shop' }}">&larr; {{ 'Edit cart and delivery' if review else 'Continue shopping' }}</a>
+<div class="checkout-heading"><h1>{{ 'Review your order' if review else 'Checkout' }}</h1>
+<ol aria-label="Checkout progress"><li class="current" {% if not review %}aria-current="step"{% endif %}><b>{{ '✓' if review else '1' }}</b> Details</li><li class="{{ 'current' if review }}" {% if review %}aria-current="step"{% endif %}><b>2</b> Review</li></ol></div>
+<form class="checkout-grid" method="post" action="?p={{ page }}">
+{{ token('pay' if review else 'quote') }}
+{% if review %}<input type="hidden" name="reference" value="{{ q.ref }}">{% else %}<button hidden type="submit" tabindex="-1" aria-hidden="true" style="display:none"></button>{% endif %}
+<div class="checkout-info">
+<section class="panel">
+<div class="split"><h2>1. Shipping</h2>{% if review %}<a href="?p=cart">Edit</a>{% endif %}</div>
+{% if review %}
+<p><strong>{{ q.recipient }}</strong><br>{{ q.phone }}</p>
+<p>{{ q.address_line }}<br>{{ q.city }}{% if q.postal_code %}, {{ q.postal_code }}{% endif %}</p>
+{% else %}
+<div class="delivery-fields">
+<label>Recipient name<input name="recipient" pattern="(?=.*\p{L})[^\p{N}]+" title="Include letters and no numbers" autocomplete="shipping name" maxlength="120" required value="{{ q.recipient }}"></label>
+<label>Phone number<input name="phone" type="tel" autocomplete="shipping tel" required pattern="01[0-9]{9}" inputmode="numeric" title="Enter 11 digits starting with 01" placeholder="01XXXXXXXXX" value="{{ q.phone }}"></label>
+<label class="street">Street address<input name="address_line" autocomplete="shipping street-address" required maxlength="255" placeholder="Building, street, apartment" value="{{ q.address_line }}"></label>
+<label>City<input name="city" pattern="(?=.*\p{L})[^\p{N}]+" title="Include letters and no numbers" autocomplete="shipping address-level2" maxlength="100" required value="{{ q.city }}"></label>
+<label>Postal code <small>(optional)</small><input name="postal_code" inputmode="numeric" pattern="[0-9]+" title="Use digits only" autocomplete="shipping postal-code" maxlength="20" value="{{ q.postal_code }}"></label>
+</div>
+{% endif %}
+</section>
+{% set amount=(q.total if review else subtotal-discount+shipping)|money %}
+<section class="panel payment-panel">
+<div class="split"><h2 id="payment-title">2. Payment</h2>{% if review %}<a href="?p=cart#payment-title">Edit</a>{% endif %}</div>
+{% if not review %}
+<div class="pay-options" role="radiogroup" aria-labelledby="payment-title">
+{% for key,label in [('cash','Cash on delivery'),('card','Card')] if not gateway or key=='card' %}
+<label><input type="radio" name="method" value="{{ key }}" required {% if q.method==key or gateway %}checked{% endif %}>
+<svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+{% if key=='card' %}<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h5"/>
+{% else %}<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 12h2m10 0h2"/>{% endif %}
+</svg>{{ label }}</label>
+{% endfor %}</div>
+{% endif %}
+{% if card_error %}<p class="card-error" role="alert">{{ card_error }}</p>{% endif %}
+<div aria-live="polite">
+{% if not review or q.method=='card' %}
+<div class="card-detail{% if review %} confirmed{% endif %}">
+<div class="networks"><b>VISA</b><span>Mastercard</span></div>
+{% if gateway %}
+<p class="pay-note">Enter your card details after reviewing your order. Paymob processes the payment.</p>
+{% elif not local_cards %}
+<p class="card-error">Card payments are unavailable. Choose cash on delivery.</p>
+{% elif not review %}
+<p class="pay-note">Choose a test card on the next screen. An approval saves the order and updates stock without charging money.</p>
+{% else %}
+<input type="hidden" name="sample" value="">
+<div class="practice" hidden>
+<p class="pay-note"><strong>Test mode</strong> · Select a sample card. Approval saves your order. No money is charged.</p>
+<div class="sample-options">
+<button type="button" data-number="5555555555554444">Approval · 4444</button>
+<button type="button" data-number="4000000000009995">Decline · 9995</button>
+</div>
+<p class="test-result" role="status" aria-live="polite"></p>
+<div class="practice-pair">
+<label>Full name on card<input autocomplete="off" maxlength="100" placeholder="Full name" form="preview-only"></label>
+<label>Card number<input autocomplete="off" inputmode="numeric" placeholder="0000 0000 0000 0000" maxlength="19" form="preview-only"></label>
+<label>Expiry (MM/YY)<input autocomplete="off" inputmode="numeric" placeholder="MM/YY" maxlength="5" form="preview-only"></label>
+<label>CVV<input autocomplete="off" type="password" inputmode="numeric" maxlength="3" placeholder="123" form="preview-only"></label>
+</div>
+
+</div>
+<noscript>Enable JavaScript to try sample cards, or choose cash on delivery.</noscript>
+<script>
+(() => {
+  const box = document.querySelector('.practice');
+  const fields = [...box.querySelectorAll('input')];
+  const [owner, number, expiry, cvv] = fields;
+  const options = [...box.querySelectorAll('[data-number]')];
+  const numbers = options.map(button => button.dataset.number);
+  const note = box.querySelector('[role="status"]');
+  const result = (message='',state='') => {
+    note.textContent = message;
+    note.dataset.state = state;
+  };
+  const format = digits => digits.replace(/(....)(?=.)/g,'$1 ');
+  options.forEach(button => button.addEventListener('click', () => {
+    owner.value = owner.value.trim() || 'Test Customer';
+    number.value = format(button.dataset.number);
+    expiry.value = '12/39';
+    cvv.value = '123';
+    result();
+  }));
+  owner.addEventListener('input', () => result());
+  [numbers,['1239'],['123']].forEach((samples,index) => {
+    const input = fields[index+1];
+    input.addEventListener('input', () => {
+      const digits = input.value.replace(/[^0-9]/g,'');
+      const valid = samples.some(sample => sample.startsWith(digits));
+      result(valid ? '' : 'Choose a sample card above. Use expiry 12/39 and CVV 123.', 'error');
+      input.value = !valid ? '' : index === 0 ? format(digits) :
+        index === 1 ? digits.replace(/^(..)(.+)/,'$1/$2') : digits;
+    });
+  });
+  const form = box.closest('form');
+  const sample = form.elements.sample;
+  form.addEventListener('submit', e => {
+    sample.value = '';
+    const choice = numbers.indexOf(number.value.replace(/ /g,''));
+    if (!/\p{L}/u.test(owner.value) || /\p{N}/u.test(owner.value)) {
+      e.preventDefault();
+      result('Enter a cardholder name without numbers.', 'error');
+      return;
+    }
+    if (!owner.value.trim() || choice < 0 || expiry.value !== '12/39' || cvv.value !== '123') {
+      e.preventDefault();
+      result('Select a sample card and complete all four fields.', 'error');
+      note.scrollIntoView({block:'nearest'});
+      return;
+    }
+    sample.value = numbers[choice].slice(-4);
+  });
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.matches('input')) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  const clear = () => {fields.forEach(field => field.value = ''); sample.value = ''; result();};
+  window.addEventListener('pagehide',clear);
+  box.hidden = false;
+})();
+</script>
+{% endif %}
+</div>
+{% endif %}
+{% if not review or q.method=='cash' %}
+<div class="cash-detail{% if review %} confirmed{% endif %}"><strong>Cash on delivery</strong><p class="pay-note">Pay {{ amount }} in cash when your order arrives.</p></div>
+{% endif %}
+</div>
+</section>
+</div>
+<aside class="panel basket">
+<div class="split"><h2>Order summary</h2><small>{{ items|sum(attribute='quantity') }} {{ 'item' if items|sum(attribute='quantity')==1 else 'items' }}</small></div>
+{% for p in items %}
+{% set photo=catalog_photos.get(p.sku) %}
+<article class="basket-item">
+{% if photo %}<img alt="" src="{{ url_for('static',filename='products/'+photo.file) }}">{% else %}<span class="basket-placeholder">S&amp;G</span>{% endif %}
+<div><strong>{{ p.product_name }}</strong>
+<small>{{ p.current_price|money }} each{% if review %} &times; {{ p.quantity }}{% endif %}</small>
+{% if not p.is_active or not p.stock_quantity %}<strong class="stock-alert">Sold out · Remove to continue</strong>
+{% elif p.quantity>p.stock_quantity %}<strong class="stock-alert">Only {{ p.stock_quantity }} left · Reduce quantity</strong>{% endif %}
+{% if not review %}
+<div class="basket-controls">
+{% if p.stock_quantity and p.is_active %}
+<div class="qty"><button type="submit" formnovalidate name="edit" value="minus:{{ p.product_id }}" aria-label="Decrease quantity of {{ p.product_name }}" {% if p.quantity<=1 %}disabled{% endif %}>−</button>
+<span>{{ p.quantity }}</span>
+<button type="submit" formnovalidate name="edit" value="plus:{{ p.product_id }}" aria-label="Increase quantity of {{ p.product_name }}" {% if p.quantity>=p.stock_quantity %}disabled{% endif %}>+</button></div>
+{% endif %}
+<button class="clear-line" formnovalidate name="edit" value="remove:{{ p.product_id }}" aria-label="Remove {{ p.product_name }}">Remove</button></div>
+{% endif %}</div>
+<strong class="line-price">{{ p.line_total|money }}</strong>
+</article>
+{% endfor %}
+{% if not review %}
+<div class="promo-box">
+{% if q.code and not promo_error %}
+<div class="split"><input type="hidden" name="code" value="{{ q.code }}"><strong>{{ q.code }} applied</strong><button class="clear-line" formnovalidate name="edit" value="clear">Remove</button></div>
+{% else %}
+<label for="promo">Promo code <small>(optional)</small></label>
+<div class="promo-input"><input id="promo" name="code" value="{{ q.code }}" maxlength="40" placeholder="Enter code"><button name="edit" value="apply" formnovalidate>Apply</button></div>
+{% if promo_error and not error %}<small class="stock-alert">{{ promo_error }}</small>{% endif %}
+{% endif %}</div>
+{% endif %}
+<div class="totals">
+<div><span>Subtotal</span><span>{{ subtotal|money }}</span></div>
+{% if q.code and not promo_error %}<div class="saving"><span>Discount · {{ q.code }}</span><span>− {{ (q.discount if review else discount)|money }}</span></div>{% endif %}
+<div><span>Shipping</span><span>{{ shipping|money }}</span></div>
+<div class="grand"><strong>Total</strong><strong>{{ (q.total if review else subtotal-discount+shipping)|money }}</strong></div></div>
+<button class="checkout-submit" {% if blocked or (review and q.method=='card' and not gateway and not local_cards) %}disabled{% endif %}>{% if review and q.method=='card' %}{% if gateway %}Enter card details{% elif local_cards %}Place test order · {{ amount }}{% else %}Card unavailable{% endif %}{% elif review %}Place order &middot; {{ amount }}{% else %}Review order &rarr;{% endif %}</button>
+{% if blocked %}<p class="stock-alert">Update the unavailable items before checkout.</p>{% endif %}
+</aside>
+</form>
+
+</div>
+{% endif %}
+{% elif page=='orders' %}<h1>Your orders</h1>
+{% for o in orders %}<section class="panel order-card">
+<div class="split"><h2>Order #{{ o.order_id }}</h2>
+<strong class="stage {{ o.fulfillment_status|lower }}">{{ o.fulfillment_status }}</strong></div>
+<div class="split"><span>{{ o.ordered_at.strftime('%d %b %Y') }} · {{ 'Test card' if o.payment_reference.startswith('TEST-') else o.method|title }}</span><strong>{{ o.amount_paid|money }} {{ "simulated" if o.payment_reference.startswith("TEST-") else "paid" }}</strong></div>
+<p>{{ o.lines|map(attribute='product_name')|join(' · ') }}</p>
+<details><summary>Order details</summary>
+<p>Shipping · {{ o.shipping_fee|money }}</p>
+{% if o.fulfillment_status=='Cancelled' and o.payment_reference.startswith('PM-') %}<p>Contact the store about your refund. Cancellation does not issue a refund.</p>{% endif %}
+{% if o.code %}<p>{{ o.code }} saved {{ o.discount_amount|money }}</p>{% endif %}
+<p>Ship to: {{ o.shipping_recipient }}, {{ o.shipping_address_line }}, {{ o.shipping_city }} · {{ o.shipping_phone }}</p>
+{{ table(o.lines) }}</details></section>
+{% else %}<p class="empty">Your completed orders will appear here.</p>{% endfor %}{% endif %}
+{% endblock %}

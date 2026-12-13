@@ -1,0 +1,217 @@
+{% extends "base.html" %}{% block content %}
+{% macro remove_button(kind,id) %}
+<form class="remove-action" method="post" onsubmit="return confirm('Remove this {{ kind }} record?')">
+{{ token('remove_record') }}
+<input type="hidden" name="kind" value="{{ kind }}">
+<input type="hidden" name="id" value="{{ id }}">
+<button class="danger" type="submit">Remove</button>
+</form>
+{% endmacro %}
+{% if page=='staff' %}
+<h1>Staff accounts</h1>
+<div class="twocol staff-layout">
+<section><h2>Store team</h2>
+{% for member in staff %}
+<article class="panel staff-card">
+<div class="split"><strong>{{ member.full_name }}</strong><span class="stage">{{ 'Active' if member.is_active else 'Disabled' }}</span></div>
+<p>{{ member.email }}</p>
+<div class="split"><small>{{ 'Admin' if member.staff_role=='admin' else 'Store Manager' }}</small>
+{% if member.staff_role=='manager' %}
+<form method="post">{{ token('manager_access') }}
+<input type="hidden" name="id" value="{{ member.admin_id }}">
+<input type="hidden" name="enabled" value="{{ 0 if member.is_active else 1 }}">
+<button>{{ 'Disable access' if member.is_active else 'Enable access' }}</button>
+</form>{{ remove_button('staff',member.admin_id) }}{% endif %}</div></article>
+{% endfor %}</section>
+<section class="panel"><h2>Add a manager</h2>
+<p>Managers handle products, orders, deliveries, promotions and reports. Managers can remove unused categories and suppliers. Only admins manage staff.</p>
+<form method="post">{{ token('create_manager') }}
+{{ field('Full name','full_name') }}{{ field('Email','email','','email') }}
+{{ field('Password','password','','password') }}
+<button>Create manager</button></form></section></div>
+{% elif page=='fulfillment' %}
+<h1>Customer orders</h1>
+<nav class="pills" aria-label="Shipping status">
+{% for stage in ['']+stages|list %}
+<a href="{{ url_for('index',p='fulfillment',status=stage) }}" {% if status==stage %}class="on" aria-current="page"{% endif %}>{{ stage or 'All' }}</a>
+{% endfor %}</nav>
+{% for o in orders %}
+<section class="panel shipment">
+<div class="split"><h2>Order #{{ o.order_id }}</h2><strong class="stage {{ o.fulfillment_status|lower }}">{{ o.fulfillment_status }}</strong></div>
+<p>{{ o.ordered_at }} · {{ 'Test card' if o.payment_reference.startswith('TEST-') else o.method|title }} · {{ o.amount_paid|money }} {{ "simulated" if o.payment_reference.startswith("TEST-") else "paid" }}</p>
+<div class="dispatch"><div><small>Ship to</small>
+<h3>{{ o.shipping_recipient }}</h3>
+<p>{{ o.shipping_address_line }}<br>{{ o.shipping_city }} {{ o.shipping_postal_code or '' }}<br>{{ o.shipping_phone }}</p>
+<small>Shipping · {{ o.shipping_fee|money }}</small>
+{% if o.fulfillment_status=='Cancelled' and o.payment_reference.startswith('PM-') %}<p class="alert">Check the Paymob refund separately. No automatic refund was issued.</p>{% endif %}
+{% if o.fulfillment_status in ('Processing','Shipped') %}
+<form method="post">{{ token('advance') }}
+<input type="hidden" name="order_id" value="{{ o.order_id }}">
+<input type="hidden" name="stage" value="{{ o.fulfillment_status }}">
+<button>Mark as {{ 'shipped' if o.fulfillment_status=='Processing' else 'delivered' }}</button>
+</form>{% endif %}
+{% if o.fulfillment_status=='Processing' %}
+<form method="post" class="remove-action" onsubmit="return confirm('Cancel order #{{ o.order_id }} and return its items to stock?{% if o.payment_reference.startswith("PM-") %} Refund the live card payment separately in Paymob.{% endif %}')">
+{{ token('cancel') }}<input type="hidden" name="order_id" value="{{ o.order_id }}">
+<button type="submit" class="danger">Cancel order</button>
+</form>{% endif %}</div>
+{{ table(o.lines) }}</div></section>
+{% else %}<p class="empty">No orders at this stage.</p>{% endfor %}
+{% elif page=='inventory' %}<h1>Product inventory</h1>
+<div class="filters">
+<nav class="pills" aria-label="Filter by stock">
+{% for value, label in [('in','In stock'), ('low','Low stock'), ('out','Out of stock')] %}
+<a href="{{ url_for('index', p='inventory', stock=value, q=q) }}"{% if stock==value %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
+<form class="search">
+<input type="hidden" name="p" value="inventory">
+<input type="hidden" name="stock" value="{{ stock }}">
+<input name="q" placeholder="Product name or SKU" aria-label="Search inventory" value="{{ q }}">
+<button>Search</button>
+</form>
+<a class="buy" href="?p=product">Add product</a>
+</div>
+{% for p in items %}<section class="row">
+<div>
+<small>{{ p.sku }} · {{ p.supplier_name }}</small>
+<h3>{{ p.product_name }}</h3>
+<p>{{ p.current_price|money }} · {{ 'Active' if p.is_active else 'Hidden' }}</p>
+</div>
+<div>
+<strong>{{ 'Out of stock' if not p.stock_quantity else p.stock_quantity|string + ' in stock' }}</strong>
+<p>Reorder at {{ p.reorder_level }}</p>
+{% for line in pending.get(p.product_id, []) %}
+<p><a href="?p=deliveries&supplier={{ p.supplier_id }}#order-{{ line.supplier_order_id }}">Order #{{ line.supplier_order_id }}</a> · {{ line.quantity_ordered }} pending</p>
+{% endfor %}
+</div>
+<div><a href="?p=product&id={{ p.product_id }}">Edit</a>
+{{ remove_button('product',p.product_id) }}</div>
+<a href="?p=deliveries&supplier={{ p.supplier_id }}&product={{ p.product_id }}#place-order">Reorder</a>
+</section>{% else %}<p class="empty">No matching products.</p>{% endfor %}
+{% elif page=='product' %}<h1>{{ 'Edit product' if item else 'Add product' }}</h1>
+<section class="panel narrow">
+<form method="post">{{ token('product') }}<input type="hidden" name="id" value="{{ item.product_id or 0 }}">
+{{ field('Product name','name',item.product_name) }}{{ field('SKU','sku',item.sku) }}
+<label>Category<select name="category">{% for c in categories %}<option value="{{ c.category_id }}" {% if c.category_id==item.category_id %}selected{% endif %}>{{ c.category_name }}</option>{% endfor %}</select>
+</label>
+<label>Audience<select name="audience" required>
+<option value="" disabled {% if not item %}selected{% endif %}>Choose an audience</option>
+{% for group in audiences %}<option value="{{ group }}" {% if item.audience==group %}selected{% endif %}>{{ group }}</option>{% endfor %}
+</select></label>
+<label>Supplier<select name="supplier">{% for s in suppliers %}<option value="{{ s.supplier_id }}" {% if s.supplier_id==item.supplier_id %}selected{% endif %}>{{ s.supplier_name }}</option>{% endfor %}</select>
+</label>
+{{ field('Price (EGP)','price',item.current_price,'number') }}{% if not item %}{{ field('Opening stock','stock',0,'number') }}{% endif %}{{ field('Reorder level','level',item.reorder_level or 0,'number') }}
+<label>
+<input type="checkbox" name="active" {% if not item or item.is_active %}checked{% endif %}> Available in catalog</label>
+<button>Save product</button>
+</form>
+</section>
+{% elif page=='deliveries' %}<h1>Supplier deliveries</h1>
+<div class="twocol">
+<section class="panel">
+<h2>Delivery log</h2>{% for o in orders %}<article class="entry" id="order-{{ o.supplier_order_id }}">
+<h3>#{{ o.supplier_order_id }} · {{ o.supplier_name }}</h3>
+<p>{{ 'Received ' ~ o.received_at if o.received_at else 'Pending · placed ' ~ o.ordered_at }}</p>{{ table(o.lines) }}{% if not o.received_at %}<form method="post">{{ token('receive') }}<input type="hidden" name="id" value="{{ o.supplier_order_id }}">
+<button>Confirm arrival</button>
+</form>{% endif %}</article>{% else %}<p>No deliveries yet.</p>{% endfor %}</section>
+<aside class="panel">
+<h2 id="place-order">Place supplier order</h2>
+<form>
+<input type="hidden" name="p" value="deliveries">
+<label>Supplier<select name="supplier">{% for s in suppliers %}<option value="{{ s.supplier_id }}" {% if s.supplier_id==sid %}selected{% endif %}>{{ s.supplier_name }}</option>{% endfor %}</select>
+</label>
+<button>Show supplier products</button>
+</form>
+<form method="post">{{ token('supply') }}<input type="hidden" name="supplier" value="{{ sid }}">{% for p in items %}{% if p.product_id == selected %}<strong>Selected product</strong>{% endif %}{{ field(p.product_name ~ ' · ' ~ p.stock_quantity ~ ' in stock','units[' ~ p.product_id ~ ']','','number',false) }}{% endfor %}<button>Place supplier order</button>
+</form>
+</aside>
+</div>
+{% elif page=='promos' %}<h1>Promo codes</h1><p>Each customer can use each code on up to two paid orders.</p>
+<div class="twocol">
+<section class="panel">
+<h2>Discounts</h2>{% for r in promos %}<div class="row">
+<div>
+<strong>{{ r.code }}</strong>
+<p>{{ r.discount_percent }}% · {{ r.status }}</p>
+</div>
+<a href="?p=promos&id={{ r.promo_code_id }}">Edit</a>
+{{ remove_button('promo',r.promo_code_id) }}
+</div>{% endfor %}</section>
+<aside class="panel">
+<h2>{{ 'Edit code' if item else 'Create code' }}</h2>
+<form method="post">{{ token('promo') }}<input type="hidden" name="id" value="{{ item.promo_code_id or 0 }}">{{ field('Code','code',item.code) }}{{ field('Discount (%)','percent',item.discount_percent,'number') }}{{ field('Starts','starts',item.starts_at.strftime('%Y-%m-%dT%H:%M') if item else now,'datetime-local') }}{{ field('Ends (optional)','ends',item.ends_at.strftime('%Y-%m-%dT%H:%M') if item.ends_at else '','datetime-local',false) }}
+<label>
+<input type="checkbox" name="active" {% if not item or item.is_active %}checked{% endif %}> Enabled</label>
+<button>Save code</button>
+</form>{% if item %}<a href="?p=promos">Create another code</a>{% endif %}</aside>
+</div>
+{% elif page=='categories' %}<h1>Categories</h1>
+<div class="twocol">
+<section class="panel">
+<h2>Existing categories</h2>{% for r in records %}<div class="row">
+<strong>{{ r.category_name }}</strong>
+{% if session.role=='admin' %}<a href="?p=categories&id={{ r.category_id }}">Edit</a>{% endif %}
+{{ remove_button('category',r.category_id) }}
+</div>{% else %}<p>No categories yet.</p>{% endfor %}</section>
+{% if session.role=='admin' %}<aside class="panel">
+<h2>{{ 'Edit category' if item else 'Add category' }}</h2>
+<form method="post">{{ token('category') }}<input type="hidden" name="id" value="{{ item.category_id or 0 }}">{{ field('Category name','name',item.category_name) }}<button>Save category</button>
+</form>{% if item %}<a href="?p=categories">Add another</a>{% endif %}</aside>{% endif %}
+</div>
+{% elif page=='suppliers' %}<h1>Suppliers</h1>
+<div class="twocol">
+<section class="panel">
+<h2>Supplier list</h2>{% for r in records %}<div class="row">
+<div>
+<strong>{{ r.supplier_name }}</strong>
+<p>{{ r.contact_email or 'No email' }} · {{ r.contact_phone or 'No phone' }}</p>
+</div>
+{% if session.role=='admin' %}<a href="?p=suppliers&id={{ r.supplier_id }}">Edit</a>{% endif %}
+{{ remove_button('supplier',r.supplier_id) }}
+</div>{% else %}<p>No suppliers yet.</p>{% endfor %}</section>
+{% if session.role=='admin' %}<aside class="panel">
+<h2>{{ 'Edit supplier' if item else 'Add supplier' }}</h2>
+<form method="post">{{ token('supplier') }}<input type="hidden" name="id" value="{{ item.supplier_id or 0 }}">{{ field('Supplier name','name',item.supplier_name) }}{{ field('Contact email','email',item.contact_email or '', 'email',false) }}{{ field('Contact phone','phone',item.contact_phone or '', 'tel',false) }}<button>Save supplier</button>
+</form>{% if item %}<a href="?p=suppliers">Add another</a>{% endif %}</aside>{% endif %}
+</div>
+{% elif page=='reports' %}<h1>Store reports</h1>
+<nav class="pills" aria-label="Reports">
+<a href="?p=reports" {% if key=='overview' %}class="on" aria-current="page"{% endif %}>Overview</a>
+{% for k,r in reports.items() %}<a href="?p=reports&report={{ k }}" {% if key==k %}class="on" aria-current="page"{% endif %}>{{ r[0] }}</a>{% endfor %}
+</nav>
+{% if key=='overview' %}
+{% macro bar(label,value,peak,amount=false,href='') %}
+<div class="chart-row">
+<div>{% if href %}<a href="{{ href }}">{{ label }}</a>{% else %}<span>{{ label }}</span>{% endif %}
+<strong>{{ value|money if amount else value }}</strong></div>
+<div class="track" aria-hidden="true"><i style="width:{{ (100*value/peak)|round(2) if peak else 0 }}%"></i></div></div>
+{% endmacro %}
+<div class="sales-heading"><h2>Sales overview</h2><small>Excludes cancelled orders · Includes shipping · EGP</small></div>
+<div class="sales-totals">
+{% for title,value in [('Net sales',revenue|money),('Paid orders',paid),('Units sold',units),('Average order',average|money)] %}
+<div><span>{{ title }}</span><strong>{{ value }}</strong></div>
+{% endfor %}</div>
+<div class="charts">
+<section class="panel"><h2>Best sellers</h2><small>Top 5 by units sold</small>
+{% for row in best %}{{ bar(row.product_name,row.units,best[0].units) }}{% else %}<p>No paid sales yet.</p>{% endfor %}
+</section>
+<section class="panel green"><h2>Product sales</h2><small>Top 5 by gross sales before discounts</small>
+{% for row in gross %}{{ bar(row.product_name,row.gross,gross[0].gross,true) }}{% else %}<p>No paid sales yet.</p>{% endfor %}
+</section>
+<section class="panel green"><h2>Daily net sales</h2><small>Last 7 sales dates after discounts</small>
+{% set peak=daily|map(attribute='net_sales_egp')|max %}
+{% for day in daily %}{{ bar(day.sales_date.strftime('%d %b %Y'),day.net_sales_egp,peak,true) }}{% else %}<p>No payments yet.</p>{% endfor %}
+</section>
+<section class="panel"><h2>Order status</h2><small>Share of paid orders</small>
+{% for stage,n in stages.items() %}{{ bar(stage,n,paid,false,url_for('index',p='fulfillment',status=stage)) }}{% endfor %}
+</section>
+</div>
+<section class="panel stock-chart"><h2>Inventory</h2>
+{% for code,title in [('in','In stock'),('low','Low stock'),('out','Out of stock')] %}
+{{ bar(title,stock[code],stock.values()|sum,false,url_for('index',p='inventory',stock=code)) }}
+{% endfor %}</section>
+{% else %}
+<section class="panel"><h2>{{ label }}</h2>{{ table(records) }}</section>
+{% endif %}{% endif %}
+{% endblock %}

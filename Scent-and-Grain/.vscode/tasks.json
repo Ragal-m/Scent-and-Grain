@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Scent & Grain",
+      "type": "process",
+      "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+      "args": [
+        "website/app.py"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "UC_DB_HOST": "${input:dbHost}",
+          "UC_DB_PORT": "${input:dbPort}",
+          "UC_DB_USER": "${input:dbUser}",
+          "UC_DB_PASSWORD": "${input:dbPassword}",
+          "UC_DB_NAME": "scent_and_grain"
+        }
+      },
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "dbHost",
+      "type": "promptString",
+      "description": "MySQL host used in Workbench",
+      "default": "127.0.0.1"
+    },
+    {
+      "id": "dbPort",
+      "type": "promptString",
+      "description": "MySQL port used in Workbench",
+      "default": "3306"
+    },
+    {
+      "id": "dbUser",
+      "type": "promptString",
+      "description": "MySQL username used in Workbench",
+      "default": "root"
+    },
+    {
+      "id": "dbPassword",
+      "type": "promptString",
+      "description": "MySQL password for that connection (leave blank only if your account has none)",
+      "password": true
+    }
+  ]
+}
